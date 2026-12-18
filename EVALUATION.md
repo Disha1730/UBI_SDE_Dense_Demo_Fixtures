@@ -34,11 +34,42 @@ simulated indexing fault deadlocked the worker against its own row lock (check 4
 
 ## End-to-end checks with the real model
 
-**Not yet run.** They need a Gemini API key. `python scripts/evaluate.py` runs 13 checks (extraction of selectable,
-scanned and handwritten files, the three example questions, refusal, cache, background processing, damaged file,
-retry, access) and writes observed results to `EVALUATION_RESULTS.md`.
+`python scripts/evaluate.py`, models `gemini-3.5-flash-lite` and `gemini-embedding-2`, free tier. Raw table with
+inputs, expected and observed values: [EVALUATION_RESULTS.md](EVALUATION_RESULTS.md).
 
-## Limitation to address next
+**Last full run: 12 of 13 passed.** Passing: selectable, scanned and two-page handwritten invoices; 173-row
+register; Juniper suppliers; Meridian seller against manufacturer with separate citations; honest refusal; cache
+miss, hit, miss after a new document; querying during processing with duplicate upload; damaged PDF; transient
+error retry; denied client links.
 
-Ingestion and chat share one model rate budget, so a large batch slows answers. Next: a shared token bucket with a
-reserved share for interactive queries, and a circuit breaker that pauses vision jobs during provider outages.
+**The failure: Cedar deadline.** The answer gave 14 days and cited page 13 but never showed the 30-day rule it
+overrides. There were two causes:
+1. Retrieval did not fetch the 30-day clause, because the question does not use its wording. Fixed by following
+   "overrides/amends Section N" references.
+2. The model then received it and still left it out. A prompt instruction did not change that, so the server now
+   adds the overridden clause to the citations and to "Passages differ" itself.
+
+After the fix, that one question was re-run against the real model on already indexed documents: 14 days, with
+page 13, the notice and the page 1 (30-day) clause cited. The full suite was **not** re-run after this last change,
+to save the daily quota.
+
+### Other failures seen in real-model runs
+
+| Seen | Status |
+|---|---|
+| `gemini-flash-latest` timed out after 90 s | default changed to `gemini-3.5-flash-lite` (about 3 s) |
+| Indexing hit 100 embeddings/minute and 1,000/day limits | one embedding per clause or row group (788 to 259 for text fixtures), item-based rate limiter, clear message on daily quota |
+| Zigzag scribble transcribed as "WW" | prompt tightened; flagged illegible on the next run |
+| Rotated JPEG: "hold for review" read as "hold for progressive view", marked high confidence | read correctly on the next run; **not fixed**, model output varies |
+
+The rotated JPEG and `timber_invoice_handwritten_page.png` are page 1 of a two-page invoice, so "total not found"
+on them is correct.
+
+## Limitations to address next
+
+1. **Unflagged misreads.** The model's own confidence did not catch the handwriting error above. Next: transcribe
+   handwritten regions a second time and flag any disagreement.
+2. Ingestion and chat share one model rate budget, so a large batch slows answers. Next: a shared token bucket with
+   a reserved share for interactive queries, and a circuit breaker for provider outages.
+3. Override detection relies on wording such as "overrides Section 01"; an amendment phrased differently is left to
+   the model.

@@ -18,6 +18,8 @@ Rules:
 - Handwritten content outside a table is type "handwritten". Inside a table keep it in the row.
 - Never guess. Unreadable or struck-out marks are type "illegible" with text describing the mark,
   or use [illegible] in place of an unreadable word, with confidence "low".
+- Scribbles, zigzags, signatures and other marks that are not clearly words are "illegible"; never turn
+  them into letters. If a handwritten word could be read more than one way, set confidence "low".
 - Copy numbers, codes and identifiers character by character; do not correct or compute anything."""
 
 KINDS = {"text", "header", "row", "handwritten", "illegible"}

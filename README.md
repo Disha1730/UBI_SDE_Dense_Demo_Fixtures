@@ -74,6 +74,8 @@ Built with help from Claude Code (AI coding assistant).
 
 ## Known limitations
 
+- Free tier: a daily embedding cap (1,000 texts per model). Loading all fixtures uses about 300.
+- Changing `GEMINI_EMBED_MODEL` requires re-indexing: vectors from different models are not comparable.
 - One model rate budget is shared by ingestion and chat, so large batches slow answers on the free tier.
 - No document delete or replace, password reset, email delivery or email verification.
 - A user belongs to one firm.

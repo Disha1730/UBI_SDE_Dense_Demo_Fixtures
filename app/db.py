@@ -15,7 +15,8 @@ def pool() -> ConnectionPool:
         _pool = ConnectionPool(
             config.DATABASE_URL, min_size=1, max_size=10, open=True,
             check=ConnectionPool.check_connection,  # Neon closes idle connections
-            kwargs={"row_factory": dict_row},
+            # no server-side prepared statements: safe behind a transaction-mode pooler (Neon)
+            kwargs={"row_factory": dict_row, "prepare_threshold": None},
         )
     return _pool
 

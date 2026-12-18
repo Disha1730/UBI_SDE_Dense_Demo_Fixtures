@@ -1,6 +1,6 @@
 """Ready-only retrieval, honest refusal, citations and cache invalidation."""
-from app import db
-from conftest import INVOICE, Firm, drain, pdf_bytes, upload
+from app import db, search
+from conftest import INVOICE, ROOT, Firm, drain, pdf_bytes, upload
 
 
 def ask(client, ws, question, **extra):
@@ -35,6 +35,23 @@ def test_citation_refusal_and_cache_invalidation():
     unknown = ask(firm.owner, ws, "What is the warranty period for elevators?")
     assert not unknown["answered"] and unknown["answer"] == "Not found in the indexed documents."
     assert unknown["citations"] == []
+
+
+def test_overridden_clause_is_retrieved_with_the_specific_one():
+    firm = Firm("alpha")
+    ws = firm.workspace("Cedar")
+    upload(firm.owner, ws, (ROOT / "03_Cedar_Fulfilment" / "02_vendor_agreement_24_pages.pdf").read_bytes())
+    drain()
+    row = db.one("SELECT * FROM workspaces WHERE id = %s", ws)
+    found = search.retrieve(row, "claim deadline for a delayed temperature-controlled shipment")["evidence"]
+    assert any(e["page"] == 13 and "within 14" in e["passage"] for e in found)
+    assert any(e["page"] == 1 and "within 30" in e["passage"] for e in found)
+    assert sum(len(e["passage"]) for e in found) < 12000  # never the whole agreement
+    # the fake model cites only one clause; the server still shows the one it overrides
+    reply = ask(firm.owner, ws, "temperature-controlled remedy request deadline")
+    if any(c["page"] == 13 and "within 14" in c["passage"] for c in reply["citations"]):
+        assert any(c["page"] == 1 and "within 30" in c["passage"] for c in reply["citations"])
+        assert "within 30" in reply["conflicts"]
 
 
 def test_cache_is_scoped_to_workspace():

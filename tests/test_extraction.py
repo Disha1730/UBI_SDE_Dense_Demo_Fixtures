@@ -3,6 +3,7 @@ from app.extraction.validate import check_invoice, parse_number
 from conftest import INVOICE, ROOT, Firm, drain, upload
 
 import pymupdf
+from app import indexing
 from app.extraction import invoice, pdf_text
 
 
@@ -34,6 +35,15 @@ def test_text_invoice_end_to_end():
     assert data["fields"]["total"]["value"] == "11,890.00" and data["fields"]["total"]["source"]["page"] == 1
     assert all(len(i["source"]["bbox"]) == 4 for i in data["line_items"])
     assert result["warnings"] == []
+
+
+def test_one_embedding_per_clause_not_per_row():
+    with pymupdf.open(ROOT / "03_Cedar_Fulfilment" / "02_vendor_agreement_24_pages.pdf") as pdf:
+        chunks = indexing.build_chunks({n: pdf_text.extract_page(p, n) for n, p in enumerate(pdf, 1)})
+    groups = indexing.embedding_groups(chunks)
+    assert len(groups) < len(chunks) * 0.65
+    clause = next(g for g in groups if any("within 14" in c["text"] for c in g))
+    assert len({c["section"] for c in clause}) == 1
 
 
 def test_dense_tables_across_pages():

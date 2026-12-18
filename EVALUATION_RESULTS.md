@@ -1,0 +1,19 @@
+# Evaluation results
+
+Run 2026-12-17 18:08 UTC against `http://127.0.0.1:8000`. 12/13 passed.
+
+| # | Area | Check | Input | Expected | Observed | Result |
+|---|---|---|---|---|---|---|
+| 1 | Extraction | Selectable-text invoice | 01_text_invoice.pdf | 3 rows, total 11,890.00 | 3 rows, total 11,890.00 | Pass |
+| 2 | Extraction | Scanned invoice with note | 03_scanned_invoice.png | 3 rows, total 3,250.00 kept, mismatch with rows (3,240) and handwritten note flagged | 3 rows, total 3,250.00, warnings ['handwritten_note', 'illegible_region', 'total_mismatch'] | Pass |
+| 3 | Extraction | Two-page scanned table | 02_timber_handwritten_scan.pdf | 24 rows, printed total 273,877.48 kept, 75.00 mismatch and handwriting flagged | 24 rows, total 273,877.48, warnings ['handwritten_note', 'total_mismatch'] | Pass |
+| 4 | Extraction | Dense register | 04_GST_sectionwise_invoice_register.pdf | 173 rows | 173 register rows | Pass |
+| 5 | Retrieval | Juniper suppliers | Juniper steel/timber/shoes question | Northforge, Cedarline, Dockstep and 05DEMOX0205T1ZX, cited | missing []; cited 01_steel_tax_invoice.pdf p.1, 02_timber_handwritten_scan.pdf p.1, 03_safety_footwear_invoice.pdf p.1, 02_timber_handwritten_scan.pdf p.1; answer: The steel stock was supplied by Northforge Steelworks, the timber was supplied by Cedarline Timber Company, and the safety shoes were supplied by Dockstep Industrial Footwear. The GSTIN listed for the timber supplier (Cedarline Timber Company) is 05DEMOX0205T1ZX. | Pass |
+| 6 | Retrieval | Seller vs manufacturer (same steel question, other client) | Meridian steel question | Rivetlane supplied, Arcbeam manufactured, GSTIN 05DEMOX0105A1ZX, two documents cited, no Juniper data | missing []; cited 01_steel_distributor_invoice.pdf p.1, 01_steel_distributor_invoice.pdf p.1, 03_manufacturer_registration_scan.pdf p.1; answer: The steel was supplied by Rivetlane Metals Distribution and manufactured by Arcbeam Rolling Works. The manufacturer's GSTIN is 05DEMOX0105A1ZX. | Pass |
+| 7 | Retrieval | Buried clause over generic deadline | Cedar deadline question | 14 calendar days; the overridden 30-day rule shown; agreement pages 13 and 1 cited; notice states none | cited 02_vendor_agreement_24_pages.pdf p.13, 01_cold_chain_service_notice.pdf p.1; answer: For a delayed temperature-controlled shipment, a remedy request must be received within 14 calendar days after the scheduled delivery date as specified in Schedule C of the vendor agreement. The service notice does not state or change a filing deadline; instead, it directs to consult the applicable schedule in the signed service agreement.; differences: None | **Fail** |
+| 8 | Retrieval | Honest refusal | Question about an insurance premium | Not found in the indexed documents | Not found in the indexed documents. | Pass |
+| 9 | Reuse | Repeat query and invalidation | Same question twice, then after a new upload | miss, hit, miss with a higher index version | miss v3, hit v3, after new document miss v4 | Pass |
+| 10 | Recovery | Query during processing and duplicate upload | Upload a scan, query both firms, then upload same bytes under another name | both firms answered, new file Ready, one record | answered while 1 processing; other firm answered True; new file ready; re-upload duplicate=True, 1 record | Pass |
+| 11 | Recovery | Damaged PDF | corrupted_invoice_expected_failure.pdf | Failed at extraction, other documents unaffected | failed at extraction: File is damaged and cannot be read as a PDF; other search answered True | Pass |
+| 12 | Recovery | Simulated transient error (needs DEMO_FAULTS=1) | Upload with a one-off indexing fault | Retried automatically, Ready on attempt 2 | ready after 2 indexing attempts | Pass |
+| 13 | Access | Client links denied | Unassigned colleague and other firm open Juniper links | 404 for every link | status codes [404] over 8 requests | Pass |

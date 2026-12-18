@@ -17,7 +17,8 @@ Rules:
   it is printed for. If the documents do not establish a relationship or GSTIN, say so; never infer it.
   When the supplier's bill and another party's registration are both used, cite them separately.
 - If passages differ, amend or override one another (for example a general and a specific deadline), state
-  which applies and why, cite both, and describe the difference in "conflicts". A notice that says it does
+  which applies and why, cite BOTH, give both values, and describe the difference in "conflicts". This applies
+  even when the question only asks for the rule that applies: the reader must not confuse it with the other one. A notice that says it does
   not state or change a term is relevant and should be cited when asked about it.
 - Handwritten or unreviewed notes may be reported only as such.
 - If the evidence does not answer the question, set answerable to false with no citations. If it answers only
@@ -64,6 +65,22 @@ def _citation(item: dict, quote: str) -> dict:
             "quote": quote, "bbox": _highlight(item, quote)}
 
 
+def _add_overridden(citations: list[dict], by_id: dict) -> list[str]:
+    """Enforced here rather than left to the model: a cited override is always shown beside what it overrides."""
+    cited = {c["chunk_id"] for c in citations}
+    notes = []
+    for cite in list(citations):
+        target = by_id.get(by_id[cite["chunk_id"]].get("refers_to"))
+        if not target:
+            continue
+        if target["chunk_id"] not in cited:
+            citations.append(_citation(target, target["passage"]))
+            cited.add(target["chunk_id"])
+        notes.append(f"{cite['filename']} p.{cite['page']} says it overrides or amends another clause. "
+                     f"That clause (p.{target['page']}) reads: \u201c{target['passage']}\u201d")
+    return list(dict.fromkeys(notes))
+
+
 def answer(workspace: dict, question: str, document_id=None) -> dict:
     found = search.retrieve(workspace, question, document_id)
     evidence = found["evidence"]
@@ -103,6 +120,8 @@ def answer(workspace: dict, question: str, document_id=None) -> dict:
             citations.append(_citation(item, quote))
     if not isinstance(reply, dict) or not reply.get("answerable") or not citations:
         return base  # no verified quote, no answer
+    notes = _add_overridden(citations, by_id)
+    conflicts = " ".join(filter(None, [str(reply.get("conflicts") or ""), *notes]))
     return {**base, "answer": str(reply.get("answer", "")), "answered": True, "citations": citations,
-            "conflicts": reply.get("conflicts") or None,
+            "conflicts": conflicts or None,
             "notice": "keyword_search_only" if found["degraded"] else None}

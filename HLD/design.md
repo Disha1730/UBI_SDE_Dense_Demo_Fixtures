@@ -84,6 +84,8 @@ These are planning assumptions, not measurements.
 - At most one running job per firm; among eligible firms the least recently served goes first. A firm with 500
   queued files cannot occupy all workers. In production the cap becomes a per-firm concurrency quota tied to plan size.
 - Per workspace: 50 PDFs, 50 images. Per file: 20 MB, 100 pages. These bound the OCR work one upload can create.
+- Free-tier quotas: 100 embeddings/minute and 1,000/day per embedding model. A spent daily quota fails the job
+  with a clear message and a Retry button.
 - One rate limiter per process for model calls. Production needs a shared token bucket with separate budgets for
   interactive queries and background OCR, so a backlog never blocks chat. **The prototype shares one budget**, so
   heavy ingestion on the free tier slows answers.

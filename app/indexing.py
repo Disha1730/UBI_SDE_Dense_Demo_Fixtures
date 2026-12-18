@@ -10,6 +10,7 @@ from . import gemini
 HEADING = re.compile(r"^(\d{1,2}(\.\d{1,2})*\.?)\s+[A-Z]")
 KEY = re.compile(r"(?i)gstin|manufactur|legal name|supplier|seller|billed from|bill(ed)? to|registration|amount due")
 MAX_CHARS = 700
+GROUP_CHARS = 1200  # text covered by one embedding
 
 
 def _is_heading(text: str) -> bool:
@@ -100,10 +101,29 @@ def _unit(vector: list[float]) -> list[float]:
     return [v / norm for v in vector]
 
 
+def embedding_groups(chunks: list[dict]) -> list[list[dict]]:
+    """Neighbouring chunks of one clause or table share one vector; keyword rank picks the exact line."""
+    groups: list[list[dict]] = []
+    size = 0
+    for chunk in chunks:
+        previous = groups[-1][-1] if groups else None
+        same = previous and (previous["page_no"], previous["section"]) == (chunk["page_no"], chunk["section"])
+        if same and size + len(chunk["text"]) <= GROUP_CHARS:
+            groups[-1].append(chunk)
+            size += len(chunk["text"])
+        else:
+            groups.append([chunk])
+            size = len(chunk["text"])
+    return groups
+
+
 def embed_chunks(chunks: list[dict], filename: str) -> None:
-    texts = [f"{filename}\n{c['section']}\n{c['text']}" for c in chunks]
-    for chunk, vector in zip(chunks, gemini.client.embed(texts), strict=True):
-        chunk["embedding"] = _unit(vector)
+    groups = embedding_groups(chunks)
+    texts = [f"{filename}\n{g[0]['section']}\n" + "\n".join(c["text"] for c in g) for g in groups]
+    for group, vector in zip(groups, gemini.client.embed(texts), strict=True):
+        unit = _unit(vector)
+        for chunk in group:
+            chunk["embedding"] = unit
 
 
 def replace_chunks(conn, doc: dict, chunks: list[dict]) -> None:

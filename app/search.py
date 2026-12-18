@@ -6,9 +6,13 @@ import time
 from . import config, db, gemini
 from .cache import evidence_cache
 
-RETRIEVAL_VERSION = "r1"  # bump when ranking or context assembly changes
+RETRIEVAL_VERSION = "r3"  # bump when ranking or context assembly changes
 TOP_K, PER_DOCUMENT = 14, 6
 CONTEXT_CHARS = 900
+# "...overrides the deadline in Section 01": the overridden clause is evidence too, however it is worded
+REFERENCE = re.compile(r"(?i)\b(?:overrid|amend|supersed|replac|notwithstanding|modif|in place of)\w*"
+                       r"[^.;]{0,120}?\b(?:section|clause)\s+0*(\d{1,2})\b")
+SECTION_NUMBER = re.compile(r"^0*(\d{1,2})\.")
 
 
 def cache_key(workspace: dict, document_id, question: str) -> tuple:
@@ -68,6 +72,32 @@ def _select(chunks: list[dict], ranked: list[dict], single_document: bool) -> li
     return selected
 
 
+def _referenced(chunks: list[dict], selected: list[dict]) -> list[dict]:
+    """Clauses that a selected passage says it overrides or amends, from the same document."""
+    have = {c["id"] for c in selected}
+    found = []
+    for hit in selected[:8]:
+        match = REFERENCE.search(hit["text"])
+        if not match:
+            continue
+        words = set(re.findall(r"[a-z]{4,}|\d+", hit["text"].lower()))
+        candidates = []
+        for chunk in chunks:
+            number = SECTION_NUMBER.match(chunk["section"])
+            if chunk["document_id"] == hit["document_id"] and number and number.group(1) == match.group(1) \
+                    and chunk["id"] != hit["id"]:
+                own = set(re.findall(r"[a-z]{4,}|\d+", chunk["text"].lower()))
+                candidates.append((len(words & own) / (len(own) ** 0.5 or 1), chunk))
+        candidates.sort(key=lambda pair: -pair[0])
+        if candidates:
+            hit["refers_to"] = candidates[0][1]["id"]  # the closest match is the clause being overridden
+        for _, chunk in candidates[:2]:
+            if chunk["id"] not in have:
+                have.add(chunk["id"])
+                found.append(chunk)
+    return found
+
+
 def _context(chunks: list[dict], hit: dict) -> str:
     """The parent section around the matching line, never the whole document."""
     near = [c for c in chunks if c["document_id"] == hit["document_id"]
@@ -91,11 +121,15 @@ def retrieve(workspace: dict, question: str, document_id=None) -> dict:
         except (gemini.TransientError, gemini.PermanentError):
             degraded = True  # keyword search still works
     evidence = []
-    for chunk in _select(chunks, _rank(chunks, query_vector), bool(document_id)):
+    selected = _select(chunks, _rank(chunks, query_vector), bool(document_id))
+    # referenced clauses go early so the prompt size cap never drops them
+    selected[3:3] = _referenced(chunks, selected)
+    for chunk in selected:
         evidence.append({
             "chunk_id": chunk["id"], "document_id": str(chunk["document_id"]), "filename": chunk["filename"],
             "doc_type": chunk["doc_type"], "page": chunk["page_no"], "section": chunk["section"],
             "passage": chunk["text"], "context": _context(chunks, chunk), "lines": chunk["lines"],
+            "refers_to": chunk.get("refers_to"),
         })
     result = {"evidence": evidence, "degraded": degraded, "index_version": workspace["index_version"],
               "computed_ms": round((time.perf_counter() - started) * 1000)}

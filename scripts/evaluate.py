@@ -45,7 +45,7 @@ def upload(session, ws, path, name=None, **form):
                       files=[("files", (name or path.name, path.read_bytes()))])["results"][0]
 
 
-def wait(session, ws, ids, timeout=900):
+def wait(session, ws, ids, timeout=1500):
     deadline = time.time() + timeout
     while time.time() < deadline:
         docs = {d["id"]: d for d in session.ok("GET", f"/api/workspaces/{ws}/documents")["documents"]}
@@ -93,10 +93,16 @@ def main():
             docs[path.name] = upload(session, ws, f"{folder}/{path.name}")["document_id"]
     for name in ("01_text_invoice.pdf", "03_scanned_invoice.png", "timber_invoice_handwritten_rotated.jpg"):
         docs[name] = upload(harbor, lab, f"04_OCR_And_Recovery/{name}")["document_id"]
-    for session, ws, folder in plan:
-        wait(session, ws, [docs[p.name] for p in (ROOT / folder).glob("*.pdf")])
-    wait(harbor, lab, [docs[n] for n in ("01_text_invoice.pdf", "03_scanned_invoice.png",
-                                         "timber_invoice_handwritten_rotated.jpg")])
+    setup = [(s, ws, [docs[p.name] for p in (ROOT / folder).glob("*.pdf")]) for s, ws, folder in plan]
+    setup.append((harbor, lab, [docs[n] for n in ("01_text_invoice.pdf", "03_scanned_invoice.png",
+                                                  "timber_invoice_handwritten_rotated.jpg")]))
+    for session, ws, ids in setup:
+        try:
+            finished = wait(session, ws, ids)
+            for d in (finished[i] for i in ids):
+                print(d["filename"], d["status"], d["error"] or "", flush=True)
+        except TimeoutError as error:  # the checks that need these documents will fail and say so
+            print(error, flush=True)
 
     def selectable():
         data = extraction(harbor, lab, docs["01_text_invoice.pdf"])
@@ -154,10 +160,12 @@ def main():
         r = ask(north, cedar, "What is the claim deadline for a delayed temperature-controlled shipment? "
                               "Does the service notice state a different deadline, or does the agreement supply it?")
         pages = {(c["filename"], c["page"]) for c in r["citations"]}
-        ok = "14" in r["answer"] and ("02_vendor_agreement_24_pages.pdf", 13) in pages
+        shown = r["answer"] + " " + str(r["conflicts"])
+        ok = "14" in r["answer"] and "30" in shown and ("02_vendor_agreement_24_pages.pdf", 13) in pages \
+            and ("02_vendor_agreement_24_pages.pdf", 1) in pages
         return ok, f"cited {cited(r)}; answer: {r['answer']}; differences: {r['conflicts']}"
     check("Retrieval", "Buried clause over generic deadline", "Cedar deadline question",
-          "14 calendar days, agreement page 13 cited, notice states none", deadline)
+          "14 calendar days; the overridden 30-day rule shown; agreement pages 13 and 1 cited; notice states none", deadline)
 
     def unanswerable():
         r = ask(north, cedar, "What annual insurance premium does Cedar Fulfilment pay for its warehouse?")

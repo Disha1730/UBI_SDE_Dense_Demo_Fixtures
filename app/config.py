@@ -17,9 +17,10 @@ def _int(name: str, default: int) -> int:
 
 DATABASE_URL = os.environ.get("DATABASE_URL") or "postgresql://practice:practice@localhost:5433/practice"
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL") or "gemini-flash-latest"
-GEMINI_EMBED_MODEL = os.environ.get("GEMINI_EMBED_MODEL") or "gemini-embedding-001"
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL") or "gemini-3.5-flash-lite"
+GEMINI_EMBED_MODEL = os.environ.get("GEMINI_EMBED_MODEL") or "gemini-embedding-2"
 GEMINI_RPM = _int("GEMINI_RPM", 10)
+GEMINI_EMBED_RPM = _int("GEMINI_EMBED_RPM", 85)  # texts per minute
 GEMINI_TIMEOUT = _int("GEMINI_TIMEOUT", 120)
 RUN_WORKER = os.environ.get("RUN_WORKER", "1") == "1"
 WORKER_THREADS = _int("WORKER_THREADS", 2)

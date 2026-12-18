@@ -3,6 +3,7 @@ services:
     name: practice-desk
     runtime: docker
     plan: free
+    region: virginia  # same region as the Neon database (aws us-east-1)
     healthCheckPath: /api/health
     envVars:
       - key: DATABASE_URL
@@ -10,9 +11,9 @@ services:
       - key: GEMINI_API_KEY
         sync: false
       - key: GEMINI_MODEL
-        value: gemini-flash-latest
+        value: gemini-3.5-flash-lite
       - key: GEMINI_EMBED_MODEL
-        value: gemini-embedding-001
+        value: gemini-embedding-2
       - key: GEMINI_RPM
         value: "10"
       - key: WORKER_THREADS

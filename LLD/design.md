@@ -140,6 +140,11 @@ register `taxable + tax = gross`. Handwritten, illegible and low-confidence line
   (heading and subheading), page, and its source lines with boxes. Running headers and footers are indexed once.
 - **Ranking:** full-text (`ts_rank_cd`, OR of terms) and cosine similarity fused by reciprocal rank; top 14, at most
   6 per document, identical boilerplate collapsed, plus party/GSTIN blocks of matched documents.
+- **Embeddings:** one vector per clause or group of neighbouring rows (up to 1,200 characters), shared by its
+  chunks. Keyword rank separates lines within a group. Indexing is limited to 85 texts per minute.
+- **Cross-references:** when a hit says it overrides, amends or replaces "Section N" of the same document, the
+  closest matching clauses of that section are added. If the answer cites the overriding clause, the server adds
+  the overridden one to the citations and to `conflicts`.
 - **Context:** neighbouring chunks of the same section, capped at 900 characters; prompt capped at 16,000.
 - **Citations:** the model returns `chunk_id` and a quote. Quotes not found in that chunk are discarded; with none
   left the answer is "Not found in the indexed documents." The highlight box is the union of the chunk's lines that
